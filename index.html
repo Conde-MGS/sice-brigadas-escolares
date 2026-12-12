@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SICE · Sistema de Comando de Incidentes Escolar</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1b1f24;--mu:#5c6670;--bd:#dde1e6;--pr:#c0262d;--ok:#1f8a4c;--wa:#c98200;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171a;--card:#1e2327;--tx:#eceff2;--mu:#9aa5af;--bd:#2f363c;--pr:#ef5a60;--ok:#4cc27c;--wa:#f2b134}}
+:root[data-theme="dark"]{--bg:#14171a;--card:#1e2327;--tx:#eceff2;--mu:#9aa5af;--bd:#2f363c;--pr:#ef5a60;--ok:#4cc27c;--wa:#f2b134}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--pr);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header h1{margin:0;font-size:18px}header small{opacity:.9;display:block}
+#who{font-size:13px;display:flex;gap:8px;align-items:center}
+#who button{background:#fff3;color:#fff;border:1px solid #fff8;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
+nav{display:flex;gap:6px;padding:8px 10px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+nav:empty{display:none}
+nav button{flex:1 0 auto;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--pr);border-color:var(--pr);color:#fff}
+main{max-width:760px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 8px}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+button.b{border:0;background:var(--pr);color:#fff;padding:9px 14px;border-radius:8px;font:inherit;cursor:pointer;margin-top:8px}
+button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+button.sm{padding:4px 10px;margin:0}
+button.lnk{background:none;border:0;color:var(--pr);padding:0;margin:0;font:inherit;text-decoration:underline;cursor:pointer}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--bd);flex-wrap:wrap}
+.row:first-of-type{border-top:0}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;color:#fff;background:var(--mu)}
+.verde{background:var(--ok)}.amarillo{background:var(--wa)}.rojo{background:var(--pr)}
+.mu{color:var(--mu);font-size:13px}
+.err{color:var(--pr);font-size:13px;min-height:18px;margin-top:6px}
+.note{background:var(--card);border:1px solid var(--wa);color:var(--wa);border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:13px}
+.cnt{display:flex;gap:8px}.cnt div{flex:1;text-align:center;border:1px solid var(--bd);border-radius:8px;padding:8px}
+.cnt b{font-size:22px;display:block}
+pre{white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:8px;font:13px/1.4 ui-monospace,Consolas,monospace;overflow-x:auto}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
+.sec{max-width:420px;margin:24px auto}
+.off{opacity:.55}
+</style>
+</head>
+<body>
+<header><div><h1>🚑 SICE</h1><small>Sistema de Comando de Incidentes Escolar</small></div><div id="who"></div></header>
+<nav id="nav"></nav>
+<main id="app"><p class="mu">Cargando…</p></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,addDoc,collection,onSnapshot,writeBatch,arrayUnion,arrayRemove,increment} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const cfg={apiKey:"AIzaSyBF05f_QlIjaubBNoyk2VZ1EAsMvwr37nw",authDomain:"sice-411f7.firebaseapp.com",projectId:"sice-411f7",storageBucket:"sice-411f7.firebasestorage.app",messagingSenderId:"574048313629",appId:"1:574048313629:web:e9ce728c8251242db2c1f4"};
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+const secApp=initializeApp(cfg,'sec'),secAuth=getAuth(secApp);
+
+const ROLES=['Comandante','Operaciones','Planeación','Logística','Administración','Brigadista'];
+const TIPOS=['Sismo','Incendio','Accidente o lesión','Malestar médico','Evacuación','Otro'];
+const QUICK=['Llamada al 911 realizada','Evacuación iniciada','Zona segura establecida','Llegó ambulancia','Se notificó a dirección'];
+const DEF_REC=[{n:'Botiquín de primeros auxilios',c:3},{n:'Collarín rígido',c:2},{n:'Camilla',c:1},{n:'Extintor',c:4},{n:'Radio de comunicación',c:2}];
+
+let U=null,users=[],incs=[],recs=[],setupDone=null,loading=true,tab='inc',busy=false,note='',unsubs=[],rsent=null,cf=null;
+const $a=document.getElementById('app'),$n=document.getElementById('nav'),$w=document.getElementById('who');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const now=()=>new Date().toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'});
+const hm=()=>new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
+const v=id=>(document.getElementById(id)||{}).value||'';
+const tag=p=>`<span class="tag ${p}">${p}</span>`;
+const isC=()=>!!U&&U.acceso==='coordinador';
+const act=()=>incs.find(i=>!i.fin);
+const nameOf=id=>(users.find(u=>u.id===id)||{}).nombre||'(ya no está)';
+const okMail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const err=t=>{const e=document.getElementById('err');if(e){e.style.color='var(--pr)';e.textContent=t}else{note=t;render()}return false};
+const good=t=>{const e=document.getElementById('err');if(e){e.style.color='var(--ok)';e.textContent=t}return true};
+const msgErr=e=>{const c=(e&&e.code)||'';
+ if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials'].includes(c))return 'Correo o contraseña incorrectos.';
+ if(c=='auth/email-already-in-use')return 'Ese correo ya tiene una cuenta.';
+ if(c=='auth/weak-password')return 'La contraseña es muy débil (mínimo 6 caracteres).';
+ if(c=='auth/invalid-email')return 'El correo no es válido.';
+ if(c=='auth/too-many-requests')return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.';
+ if(c=='auth/network-request-failed')return 'Sin conexión. Revisa tu internet.';
+ if(c=='auth/operation-not-allowed')return 'El acceso con correo y contraseña no está activado en Firebase.';
+ if(c=='permission-denied'||c=='auth/insufficient-permission')return 'No tienes permiso para hacer eso, o todavía faltan publicar las reglas de Firestore.';
+ return 'Ocurrió un error: '+(c||(e&&e.message)||e);};
+
+function rep(i){
+ const as=(i.as||[]).map(nameOf);
+ return `REPORTE DE INCIDENTE\nTipo: ${i.tipo}${i.sim?' (simulacro)':''}\nLugar: ${i.lugar}\nPrioridad: ${i.pr}\nInicio: ${i.ini}\nCierre: ${i.fin}\nAfectados · verde: ${i.afV||0}, amarillo: ${i.afA||0}, rojo: ${i.afR||0}\nPersonal: ${as.join(', ')||'sin asignar'}\n\nBITÁCORA\n${(i.log||[]).slice().sort((a,b)=>a.ts-b.ts).map(l=>l.t+' – '+l.x).join('\n')}\n\nRESUMEN\n${i.res||'—'}`;
+}
+
+/* ---------- vistas ---------- */
+function vSetup(){return `<div class="card sec"><h2>Configuración inicial</h2><p class="mu">Crea la cuenta del primer coordinador. Después podrá dar de alta a la brigada.</p>
+ <label>Nombre completo</label><input id="n" autocomplete="name"><label>Correo</label><input id="e" type="email" autocomplete="email">
+ <label>Contraseña (mínimo 6 caracteres)</label><input id="p" type="password" autocomplete="new-password"><label>Confirmar contraseña</label><input id="p2" type="password" autocomplete="new-password">
+ <div class="err" id="err"></div><button class="b" data-a="setup">Crear cuenta</button></div>`}
+function vLogin(){return `<div class="card sec"><h2>Iniciar sesión</h2>
+ <label>Correo</label><input id="e" type="email" autocomplete="username"><label>Contraseña</label><input id="p" type="password" autocomplete="current-password">
+ <div class="err" id="err"></div><button class="b" data-a="login">Entrar</button>
+ <p class="mu">¿Olvidaste tu contraseña? Escribe tu correo arriba y <button class="lnk" data-a="forgot">envíame un correo para crear una nueva</button>.</p></div>`}
+
+function vInc(){
+ const i=act(),C=isC();
+ if(!i) return C?`<div class="card"><h2>Nuevo incidente</h2>
+ <label>Tipo</label><select id="tipo">${TIPOS.map(t=>`<option>${t}</option>`).join('')}</select>
+ <label>Lugar (edificio, aula, patio)</label><input id="lugar" placeholder="Ej. Edificio A, planta baja">
+ <label>Prioridad</label><select id="pr"><option>verde</option><option>amarillo</option><option>rojo</option></select>
+ <label><input type="checkbox" id="sim" style="width:auto"> Es un simulacro</label>
+ <div class="err" id="err"></div><button class="b" data-a="crear">Activar incidente</button></div>
+ <p class="mu">Sin incidente activo. Prioridad: verde (leve), amarillo (urgente), rojo (crítico).</p>`
+ :`<div class="card"><h2>Sin incidente activo</h2><p class="mu">El coordinador activa los incidentes. Cuando haya uno aparecerá aquí al instante, y podrás anotar en la bitácora y registrar afectados.</p></div>`;
+ const as=i.as||[],act_=users.filter(u=>u.activo);
+ const asg=as.map(id=>users.find(u=>u.id===id)).filter(Boolean);
+ const cmd=asg.find(b=>b.rolSCI=='Comandante');
+ const lg=(i.log||[]).slice().sort((a,b)=>b.ts-a.ts);
+ return `<div class="card"><h2>${esc(i.tipo)}${i.sim?' (simulacro)':''} ${tag(i.pr)}</h2>
+ <div class="mu">📍 ${esc(i.lugar)} · Inicio: ${esc(i.ini)}</div>
+ ${cmd?`<div>Comandante: <b>${esc(cmd.nombre)}</b></div>`:`<div class="err">Sin comandante asignado.</div>`}</div>
+ <div class="card"><h2>Afectados</h2><div class="cnt">${[['verde','afV'],['amarillo','afA'],['rojo','afR']].map(([c,f])=>`<div>${tag(c)}<b>${i[f]||0}</b><button class="b s sm" data-a="af" data-f="${f}" data-d="-1">−</button> <button class="b sm" data-a="af" data-f="${f}" data-d="1">+</button></div>`).join('')}</div></div>
+ <div class="card"><h2>Personal asignado</h2>${C?act_.map(b=>`<div class="row"><label style="margin:0;color:inherit"><input type="checkbox" style="width:auto" data-a="asig" data-id="${b.id}" ${as.includes(b.id)?'checked':''}> ${esc(b.nombre)}</label><span class="mu">${b.rolSCI}</span></div>`).join(''):(asg.length?asg.map(b=>`<div class="row"><span>${esc(b.nombre)}</span><span class="mu">${b.rolSCI}</span></div>`).join(''):'<p class="mu">Aún no hay personal asignado.</p>')}</div>
+ <div class="card"><h2>Bitácora</h2><div class="quick">${QUICK.map((q,k)=>`<button class="b s sm" data-a="quick" data-k="${k}">${q}</button>`).join('')}</div>
+ <label>Nueva anotación</label><input id="nota" placeholder="Qué pasó, qué se hizo…"><div class="err" id="err"></div><button class="b" data-a="nota">Agregar</button>
+ ${lg.map(l=>`<div class="row"><span>${esc(l.x)}</span><span class="mu">${l.t}</span></div>`).join('')}</div>
+ ${C?`<div class="card"><h2>Cerrar incidente</h2><label>Resumen final</label><textarea id="res" rows="3" placeholder="Resultado, lesionados, acciones…"></textarea><button class="b" data-a="cerrar">Cerrar y generar reporte</button></div>`:''}`;
+}
+function vBr(){
+ const C=isC();
+ const form=C?`<div class="card"><h2>Dar de alta a un integrante</h2>
+ <label>Nombre completo</label><input id="bn"><label>Correo (será su usuario)</label><input id="be" type="email"><label>Teléfono</label><input id="bt" type="tel">
+ <label>Rol SCI</label><select id="br">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select>
+ <label>Tipo de acceso</label><select id="ba"><option value="brigadista">Brigadista</option><option value="coordinador">Coordinador</option></select>
+ <label>Contraseña temporal (mínimo 6 caracteres)</label><input id="bp" type="text" autocomplete="off">
+ <div class="err" id="err"></div><button class="b" data-a="addbr">Guardar</button></div>`:'';
+ const list=users.filter(u=>C||u.activo).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).map(b=>{
+  let ctl='';
+  if(C){
+   ctl=`<button class="b s sm" data-a="rsmail" data-id="${b.id}">${rsent===b.id?'Correo enviado ✓':'Enviar correo para nueva contraseña'}</button> `;
+   if(b.id!==U.id) ctl+=cf===b.id?`¿Desactivar? <button class="b sm" data-a="offyes" data-id="${b.id}">Sí</button> <button class="b s sm" data-a="offno">No</button>`:(b.activo?`<button class="b s sm" data-a="off" data-id="${b.id}">Desactivar</button>`:`<button class="b sm" data-a="on" data-id="${b.id}">Reactivar</button>`);
+  }
+  return `<div class="row ${b.activo?'':'off'}"><div><b>${esc(b.nombre)}</b> <span class="tag">${b.acceso}</span>${b.activo?'':' <span class="tag">inactivo</span>'}<div class="mu">${b.rolSCI}${C?' · '+esc(b.correo):''}${b.tel?' · '+esc(b.tel):''}</div></div><div>${ctl}</div></div>`}).join('');
+ return form+`<div class="card"><h2>Brigada (${users.filter(u=>u.activo).length})</h2>${list}</div>`;
+}
+function vRec(){const C=isC();
+ return `<div class="card"><h2>Recursos y botiquines</h2>${recs.map(r=>`<div class="row"><span>${esc(r.n)}</span><span>${C?`<button class="b s sm" data-a="rec" data-id="${r.id}" data-d="-1">−</button> `:''}<b>${r.c}</b>${C?` <button class="b sm" data-a="rec" data-id="${r.id}" data-d="1">+</button>`:''}</span></div>`).join('')||'<p class="mu">Sin recursos registrados.</p>'}</div>`
+ +(C?`<div class="card"><h2>Agregar recurso</h2><label>Nombre</label><input id="rn"><label>Cantidad</label><input id="rc" type="number" min="0" value="1"><button class="b" data-a="addrec">Agregar</button></div>`:'')}
+function vHis(){const h=incs.filter(i=>i.fin);
+ return h.length?h.map(i=>`<div class="card"><h2>${esc(i.tipo)}${i.sim?' (simulacro)':''} ${tag(i.pr)}</h2><div class="mu">${esc(i.lugar)} · ${esc(i.ini)}</div><pre>${esc(rep(i))}</pre><button class="b s" data-a="copy" data-id="${i.id}">Copiar reporte</button></div>`).join(''):'<p class="mu">Aún no hay incidentes cerrados.</p>'}
+function vMe(){return `<div class="card"><h2>Mi cuenta</h2><div><b>${esc(U.nombre)}</b> <span class="tag">${U.acceso}</span></div><div class="mu">${esc(U.correo)} · Rol SCI: ${U.rolSCI}</div></div>
+ <div class="card"><h2>Cambiar contraseña</h2><label>Contraseña actual</label><input id="cp" type="password" autocomplete="current-password"><label>Nueva contraseña (mínimo 6 caracteres)</label><input id="np" type="password" autocomplete="new-password"><label>Confirmar nueva contraseña</label><input id="np2" type="password" autocomplete="new-password">
+ <div class="err" id="err"></div><button class="b" data-a="chpw">Cambiar contraseña</button></div>`}
+
+function render(fresh){
+ const saved={};
+ document.querySelectorAll('#app input,#app select,#app textarea').forEach(el=>{if(el.id)saved[el.id]=el.type=='checkbox'?el.checked:el.value});
+ const fid=document.activeElement&&document.activeElement.id;
+ const nt=note?`<div class="note">${esc(note)}</div>`:'';
+ if(loading){$w.innerHTML='';$n.innerHTML='';$a.innerHTML='<p class="mu">Cargando…</p>'}
+ else if(!U){$w.innerHTML='';$n.innerHTML='';$a.innerHTML=nt+(setupDone?vLogin():vSetup())}
+ else{
+  $w.innerHTML=`<span>${esc(U.nombre)} · ${U.acceso}</span><button data-a="out">Cerrar sesión</button>`;
+  const T={inc:['🚨 Incidente',vInc],br:['👥 Brigada',vBr],rec:['🧰 Recursos',vRec],his:['📋 Historial',vHis],me:['👤 Mi cuenta',vMe]};
+  $n.innerHTML=Object.keys(T).map(k=>`<button data-t="${k}" class="${tab==k?'on':''}">${T[k][0]}</button>`).join('');
+  $a.innerHTML=nt+T[tab][1]();
+ }
+ if(!fresh){
+  Object.keys(saved).forEach(id=>{const el=document.getElementById(id);if(el){if(el.type=='checkbox')el.checked=saved[id];else el.value=saved[id]}});
+  if(fid){const f=document.getElementById(fid);if(f)f.focus()}
+ }
+}
+
+/* ---------- datos en tiempo real ---------- */
+function stop(){unsubs.forEach(f=>f());unsubs=[]}
+function start(){
+ const sub=(name,set)=>unsubs.push(onSnapshot(collection(db,name),s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));render()},e=>{note=msgErr(e);render()}));
+ sub('users',a=>{users=a;const m=a.find(x=>x.id===(U&&U.id));if(m){U={...m};if(!m.activo)signOut(auth)}});
+ sub('incidentes',a=>{incs=a.sort((x,y)=>(y.creado||0)-(x.creado||0))});
+ sub('recursos',a=>{recs=a.sort((x,y)=>String(x.n).localeCompare(String(y.n)))});
+}
+async function loadProfile(u){
+ stop();U=null;users=[];incs=[];recs=[];
+ if(u){
+  try{
+   const s=await getDoc(doc(db,'users',u.uid));
+   if(!s.exists()||s.data().activo!==true){await signOut(auth);note='Tu cuenta no está activa en la brigada. Pide a un coordinador que te dé de alta.'}
+   else{U={id:u.uid,...s.data()};start()}
+  }catch(e){note=msgErr(e);try{await signOut(auth)}catch(_){}}
+ }
+ loading=false;render(true);
+}
+
+/* ---------- acciones ---------- */
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;cf=null;note='';render(true);return}
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a,id=b.dataset.id,i=act(),C=isC();
+ if(a=='asig')return;
+ try{
+ if(a=='setup'){
+  note='';const n=v('n').trim(),em=v('e').trim().toLowerCase(),p=v('p');
+  if(!n)return err('Escribe tu nombre.');if(!okMail(em))return err('Escribe un correo válido.');
+  if(p.length<6)return err('La contraseña debe tener al menos 6 caracteres.');if(p!==v('p2'))return err('Las contraseñas no coinciden.');
+  busy=true;
+  try{
+   const cred=await createUserWithEmailAndPassword(auth,em,p);
+   try{
+    const bt=writeBatch(db);
+    bt.set(doc(db,'users',cred.user.uid),{nombre:n,correo:em,tel:'',rolSCI:'Comandante',acceso:'coordinador',activo:true,creado:Date.now()});
+    bt.set(doc(db,'config','setup'),{hecho:true,creado:Date.now()});
+    await bt.commit();
+   }catch(e2){try{await cred.user.delete()}catch(_){}throw e2}
+   setupDone=true;
+   try{const b2=writeBatch(db);DEF_REC.forEach(r=>b2.set(doc(collection(db,'recursos')),r));await b2.commit()}catch(_){}
+   busy=false;tab='inc';await loadProfile(auth.currentUser);return;
+  }catch(e1){busy=false;return err(msgErr(e1))}
+ }
+ else if(a=='login'){
+  note='';const em=v('e').trim().toLowerCase();if(!okMail(em)||!v('p'))return err('Escribe tu correo y tu contraseña.');
+  await signInWithEmailAndPassword(auth,em,v('p'));tab='inc';return;
+ }
+ else if(a=='forgot'){
+  const em=v('e').trim().toLowerCase();if(!okMail(em))return err('Escribe tu correo en el campo de arriba.');
+  await sendPasswordResetEmail(auth,em);return good('Si ese correo tiene cuenta, te llegará un mensaje para crear una nueva contraseña (revisa también spam).');
+ }
+ else if(a=='out'){await signOut(auth);return}
+ else if(a=='chpw'){
+  if(v('np').length<6)return err('La nueva contraseña debe tener al menos 6 caracteres.');if(v('np')!==v('np2'))return err('Las contraseñas nuevas no coinciden.');
+  const u=auth.currentUser;await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,v('cp')));
+  await updatePassword(u,v('np'));render(true);return good('Contraseña actualizada.');
+ }
+ else if(a=='addbr'&&C){
+  const n=v('bn').trim(),em=v('be').trim().toLowerCase(),p=v('bp');
+  if(!n)return err('Escribe el nombre.');if(!okMail(em))return err('Escribe un correo válido.');
+  const old=users.find(x=>x.correo==em);
+  if(old){
+   if(old.activo)return err('Esa persona ya está en la brigada.');
+   await updateDoc(doc(db,'users',old.id),{activo:true,nombre:n,tel:v('bt').trim(),rolSCI:v('br'),acceso:v('ba')});
+   await sendPasswordResetEmail(auth,em);render(true);return good('Se reactivó la cuenta y se le envió un correo para crear una contraseña nueva.');
+  }
+  if(p.length<6)return err('La contraseña temporal debe tener al menos 6 caracteres.');
+  const cred=await createUserWithEmailAndPassword(secAuth,em,p);await signOut(secAuth);
+  await setDoc(doc(db,'users',cred.user.uid),{nombre:n,correo:em,tel:v('bt').trim(),rolSCI:v('br'),acceso:v('ba'),activo:true,creado:Date.now()});
+  render(true);return good('Integrante dado de alta.');
+ }
+ else if(a=='rsmail'&&C){const u=users.find(x=>x.id===id);await sendPasswordResetEmail(auth,u.correo);rsent=id;render();setTimeout(()=>{rsent=null;render()},4000);return}
+ else if(a=='off'&&C){cf=id;render();return}
+ else if(a=='offno'){cf=null;render();return}
+ else if(a=='offyes'&&C){cf=null;await updateDoc(doc(db,'users',id),{activo:false})}
+ else if(a=='on'&&C){await updateDoc(doc(db,'users',id),{activo:true})}
+ else if(a=='crear'&&C){
+  if(!v('lugar').trim())return err('Escribe el lugar del incidente.');
+  await addDoc(collection(db,'incidentes'),{tipo:v('tipo'),lugar:v('lugar').trim(),pr:v('pr'),sim:document.getElementById('sim').checked,ini:now(),fin:null,afV:0,afA:0,afR:0,as:[],log:[{ts:Date.now(),t:hm(),x:'Incidente activado por '+U.nombre}],res:'',creado:Date.now()});
+  render(true);return;
+ }
+ else if(a=='af'&&i){const f=b.dataset.f,d=+b.dataset.d;if(d<0&&!(i[f]>0))return;await updateDoc(doc(db,'incidentes',i.id),{[f]:increment(d)})}
+ else if(a=='quick'&&i){await updateDoc(doc(db,'incidentes',i.id),{log:arrayUnion({ts:Date.now(),t:hm(),x:QUICK[+b.dataset.k]+' ('+U.nombre+')'})})}
+ else if(a=='nota'&&i){if(!v('nota').trim())return;await updateDoc(doc(db,'incidentes',i.id),{log:arrayUnion({ts:Date.now(),t:hm(),x:v('nota').trim()+' ('+U.nombre+')'})});render(true);return}
+ else if(a=='cerrar'&&C&&i){await updateDoc(doc(db,'incidentes',i.id),{fin:now(),res:v('res').trim(),log:arrayUnion({ts:Date.now(),t:hm(),x:'Incidente cerrado por '+U.nombre})});tab='his';render(true);return}
+ else if(a=='rec'&&C){const r=recs.find(x=>x.id==id),d=+b.dataset.d;if(d<0&&!(r.c>0))return;await updateDoc(doc(db,'recursos',id),{c:increment(d)})}
+ else if(a=='addrec'&&C){if(!v('rn').trim())return;await addDoc(collection(db,'recursos'),{n:v('rn').trim(),c:Math.max(0,+v('rc')||0)});render(true);return}
+ else if(a=='copy'){const x=incs.find(y=>y.id==id);try{await navigator.clipboard.writeText(rep(x));b.textContent='Copiado ✓'}catch(er){b.textContent='No se pudo copiar'}return}
+ }catch(er){console.error(er);err(msgErr(er))}
+});
+document.addEventListener('change',async e=>{
+ const b=e.target.closest('[data-a="asig"]');if(!b||!isC())return;
+ const i=act();if(!i)return;
+ try{await updateDoc(doc(db,'incidentes',i.id),{as:b.checked?arrayUnion(b.dataset.id):arrayRemove(b.dataset.id),log:arrayUnion({ts:Date.now(),t:hm(),x:(b.checked?'Asignado: ':'Retirado: ')+nameOf(b.dataset.id)})})}
+ catch(er){console.error(er);err(msgErr(er))}
+});
+
+/* ---------- arranque ---------- */
+(async()=>{
+ try{const s=await getDoc(doc(db,'config','setup'));setupDone=s.exists()}
+ catch(e){setupDone=true;note=msgErr(e)}
+ onAuthStateChanged(auth,u=>{if(!busy)loadProfile(u)});
+})();
+</script>
+</body>
+</html>
